@@ -92,7 +92,7 @@ document.getElementById('share').addEventListener('click',async()=>{
   const out=output.value||await convertAndCopy();
   if(!out) return;
   if(navigator.share){
-    try{ await navigator.share({text:out,url:out}); return; }
+    try{ await navigator.share({url:out}); return; }
     catch(e){ if(e&&e.name==='AbortError') return; }
   }
   try{ await navigator.clipboard.writeText(out); say('Copiato ✓'); }

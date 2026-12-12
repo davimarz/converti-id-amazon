@@ -15,13 +15,15 @@ main{max-width:480px;width:100%;margin:0 auto;padding:16px}
 h1{font-size:21px;margin:4px 0 2px}
 .tag{font-size:13px;color:#4b5563;margin:0 0 14px}
 label{font-size:14px;font-weight:600;display:block;margin:12px 0 6px}
-textarea{width:100%;max-width:100%;font-size:16px;padding:10px;border:1px solid #9ca3af;border-radius:10px;resize:vertical;overflow-wrap:anywhere;background:#fff;color:#111827}
+textarea,input{width:100%;max-width:100%;font-size:16px;padding:10px;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111827}
+textarea{resize:vertical;overflow-wrap:anywhere}
+.prices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
 button{font-size:16px;font-weight:700;padding:13px 4px;border:0;border-radius:10px;background:#ff9900;color:#131921;cursor:pointer;overflow-wrap:anywhere}
 button:active{filter:brightness(.92)}
 #share{background:#131921;color:#fff}
 #msg{font-size:15px;min-height:22px;margin:12px 0 0;text-align:center;overflow-wrap:anywhere}
-@media (prefers-color-scheme:dark){body{background:#111827;color:#f9fafb}.tag{color:#9ca3af}textarea{background:#1f2937;color:#f9fafb;border-color:#4b5563}#share{background:#374151}}
+@media (prefers-color-scheme:dark){body{background:#111827;color:#f9fafb}.tag{color:#9ca3af}textarea{background:#1f2937;color:#f9fafb;border-color:#4b5563}#share{background:#374151}input{background:#1f2937;color:#f9fafb;border-color:#4b5563}}
 </style>
 </head>
 <body>
@@ -30,6 +32,10 @@ button:active{filter:brightness(.92)}
 <p class="tag">Codice: eiapromo-21</p>
 <label for="input">Link Amazon</label>
 <textarea id="input" rows="3" placeholder="Link Amazon" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<div class="prices">
+<div><label for="oldPrice">Prezzo vecchio €</label><input id="oldPrice" inputmode="decimal" placeholder="es. 99,99" autocomplete="off"></div>
+<div><label for="newPrice">Prezzo nuovo €</label><input id="newPrice" inputmode="decimal" placeholder="es. 59,99" autocomplete="off"></div>
+</div>
 <label for="output">Link convertito</label>
 <textarea id="output" rows="3" placeholder="Link convertito" readonly></textarea>
 <div class="buttons">
@@ -64,15 +70,47 @@ function convertLink(text){
   return null;
 }
 // convert-end
+
+// price-start
+function parsePrice(v){
+  if(v==null) return null;
+  const t=String(v).trim().replace(/[€\s]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');
+  if(!t) return null;
+  const n=Number(t);
+  return Number.isFinite(n)&&n>0?n:null;
+}
+function fmtPrice(n){ return n.toFixed(2).replace('.',',')+' €'; }
+function buildShareText(link,oldV,newV){
+  const oldP=parsePrice(oldV), newP=parsePrice(newV);
+  if(oldP&&newP){
+    let line='~~'+fmtPrice(oldP)+'~~';
+    if(newP<oldP) line+='  -'+Math.round((1-newP/oldP)*100)+'%';
+    line+='  '+fmtPrice(newP);
+    return line+'\n'+link;
+  }
+  if(newP) return fmtPrice(newP)+'\n'+link;
+  if(oldP) return '~~'+fmtPrice(oldP)+'~~\n'+link;
+  return link;
+}
+// price-end
 const input=document.getElementById('input');
 const output=document.getElementById('output');
 const msg=document.getElementById('msg');
+const oldPrice=document.getElementById('oldPrice');
+const newPrice=document.getElementById('newPrice');
+let convertedLink='';
+function shareText(){ return convertedLink?buildShareText(convertedLink,oldPrice.value,newPrice.value):''; }
+function refreshOutput(){ if(convertedLink) output.value=shareText(); }
+oldPrice.addEventListener('input',refreshOutput);
+newPrice.addEventListener('input',refreshOutput);
 function say(t){ msg.textContent=t; }
 async function convertAndCopy(){
   const out=convertLink(input.value);
-  if(!out){ output.value=''; say('Link Amazon non valido'); return null; }
-  output.value=out;
-  try{ await navigator.clipboard.writeText(out); say('Convertito e copiato ✓'); }
+  if(!out){ convertedLink=''; output.value=''; say('Link Amazon non valido'); return null; }
+  convertedLink=out;
+  const text=shareText();
+  output.value=text;
+  try{ await navigator.clipboard.writeText(text); say('Convertito e copiato ✓'); }
   catch(e){ say('Convertito ✓'); }
   return out;
 }
@@ -89,13 +127,18 @@ document.getElementById('paste').addEventListener('click',async()=>{
 document.getElementById('convert').addEventListener('click',convertAndCopy);
 input.addEventListener('paste',()=>{ setTimeout(convertAndCopy,50); });
 document.getElementById('share').addEventListener('click',async()=>{
-  const out=output.value||await convertAndCopy();
-  if(!out) return;
+  if(!convertedLink) await convertAndCopy();
+  if(!convertedLink) return;
+  const text=shareText();
+  output.value=text;
   if(navigator.share){
-    try{ await navigator.share({url:out}); return; }
-    catch(e){ if(e&&e.name==='AbortError') return; }
+    try{
+      if(text===convertedLink) await navigator.share({url:convertedLink});
+      else await navigator.share({text:text});
+      return;
+    }catch(e){ if(e&&e.name==='AbortError') return; }
   }
-  try{ await navigator.clipboard.writeText(out); say('Copiato ✓'); }
+  try{ await navigator.clipboard.writeText(text); say('Copiato ✓'); }
   catch(e){ output.focus(); output.select(); say('Tieni premuto e tocca Copia'); }
 });
 </script>

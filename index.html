@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#131921">
+<title>Converti ID Amazon</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;overflow-x:hidden}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4f6;color:#111827}
+main{max-width:480px;width:100%;margin:0 auto;padding:16px}
+h1{font-size:21px;margin:4px 0 2px}
+.tag{font-size:13px;color:#4b5563;margin:0 0 14px}
+label{font-size:14px;font-weight:600;display:block;margin:12px 0 6px}
+textarea{width:100%;max-width:100%;font-size:16px;padding:10px;border:1px solid #9ca3af;border-radius:10px;resize:vertical;overflow-wrap:anywhere;background:#fff;color:#111827}
+.buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+button{font-size:16px;font-weight:700;padding:13px 4px;border:0;border-radius:10px;background:#ff9900;color:#131921;cursor:pointer;overflow-wrap:anywhere}
+button:active{filter:brightness(.92)}
+#share{background:#131921;color:#fff}
+#msg{font-size:15px;min-height:22px;margin:12px 0 0;text-align:center;overflow-wrap:anywhere}
+@media (prefers-color-scheme:dark){body{background:#111827;color:#f9fafb}.tag{color:#9ca3af}textarea{background:#1f2937;color:#f9fafb;border-color:#4b5563}#share{background:#374151}}
+</style>
+</head>
+<body>
+<main>
+<h1>Converti ID Amazon</h1>
+<p class="tag">Codice: eiapromo-21</p>
+<label for="input">Link Amazon</label>
+<textarea id="input" rows="3" placeholder="Link Amazon" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<label for="output">Link convertito</label>
+<textarea id="output" rows="3" placeholder="Link convertito" readonly></textarea>
+<div class="buttons">
+<button id="paste" type="button">Incolla</button>
+<button id="convert" type="button">Converti</button>
+<button id="share" type="button">Condividi</button>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const TAG='eiapromo-21';
+// convert-start
+function convertLink(text){
+  if(!text) return null;
+  const m=String(text).match(/https?:\/\/[^\s<>"']+/i);
+  if(!m) return null;
+  let url;
+  try{ url=new URL(m[0].replace(/[),.;]+$/,'')); }catch(e){ return null; }
+  const host=url.hostname.toLowerCase();
+  if(/(^|\.)amazon\.[a-z.]+$/.test(host)){
+    const asin=(url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|product)\/([A-Z0-9]{10})(?:[/?]|$)/i)||[])[1];
+    if(asin) return 'https://'+host+'/dp/'+asin.toUpperCase()+'/?tag='+TAG;
+    url.searchParams.delete('tag');
+    url.searchParams.set('tag',TAG);
+    return url.toString();
+  }
+  if(['amzn.to','amzn.eu','a.co','amzn.asia'].includes(host)){
+    url.searchParams.delete('tag');
+    url.searchParams.set('tag',TAG);
+    return url.toString();
+  }
+  return null;
+}
+// convert-end
+const input=document.getElementById('input');
+const output=document.getElementById('output');
+const msg=document.getElementById('msg');
+function say(t){ msg.textContent=t; }
+async function convertAndCopy(){
+  const out=convertLink(input.value);
+  if(!out){ output.value=''; say('Link Amazon non valido'); return null; }
+  output.value=out;
+  try{ await navigator.clipboard.writeText(out); say('Convertito e copiato ✓'); }
+  catch(e){ say('Convertito ✓'); }
+  return out;
+}
+document.getElementById('paste').addEventListener('click',async()=>{
+  try{
+    const text=await navigator.clipboard.readText();
+    if(text){ input.value=text; await convertAndCopy(); return; }
+    throw new Error('empty');
+  }catch(e){
+    input.focus(); input.select();
+    say('Tieni premuto e tocca Incolla');
+  }
+});
+document.getElementById('convert').addEventListener('click',convertAndCopy);
+input.addEventListener('paste',()=>{ setTimeout(convertAndCopy,50); });
+document.getElementById('share').addEventListener('click',async()=>{
+  const out=output.value||await convertAndCopy();
+  if(!out) return;
+  if(navigator.share){
+    try{ await navigator.share({text:out,url:out}); return; }
+    catch(e){ if(e&&e.name==='AbortError') return; }
+  }
+  try{ await navigator.clipboard.writeText(out); say('Copiato ✓'); }
+  catch(e){ output.focus(); output.select(); say('Tieni premuto e tocca Copia'); }
+});
+</script>
+</body>
+</html>

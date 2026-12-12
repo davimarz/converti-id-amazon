@@ -93,6 +93,18 @@ function buildShareText(link,oldV,newV){
   return link;
 }
 // price-end
+const PREZZI_URL='https://psjnqiqobidvyljrzjuh.supabase.co/functions/v1/prezzi-amazon';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_GEV4zSghYUbUbpQeEpeySg__rbHWeZ5';
+function extractAsin(text){
+  const m=String(text||'').match(/\/(?:dp|gp\/product|gp\/aw\/d|product)\/([A-Z0-9]{10})(?:[/?#]|$)/i);
+  return m?m[1].toUpperCase():null;
+}
+async function fetchPrices(asin){
+  const r=await fetch(PREZZI_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify({asin:asin})});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok||!d||d.errore) throw new Error((d&&d.errore)||'prezzi non disponibili');
+  return d;
+}
 const input=document.getElementById('input');
 const output=document.getElementById('output');
 const msg=document.getElementById('msg');
@@ -104,14 +116,33 @@ function refreshOutput(){ if(convertedLink) output.value=shareText(); }
 oldPrice.addEventListener('input',refreshOutput);
 newPrice.addEventListener('input',refreshOutput);
 function say(t){ msg.textContent=t; }
+let convertSeq=0;
 async function convertAndCopy(){
+  const seq=++convertSeq;
   const out=convertLink(input.value);
   if(!out){ convertedLink=''; output.value=''; say('Link Amazon non valido'); return null; }
   convertedLink=out;
+  output.value=shareText();
+  const asin=extractAsin(input.value)||extractAsin(out);
+  let priceMsg='';
+  if(asin){
+    say('Cerco i prezzi…');
+    try{
+      const d=await fetchPrices(asin);
+      if(seq!==convertSeq) return out;
+      if(d.prezzoVecchio) oldPrice.value=String(d.prezzoVecchio).replace('.',',');
+      if(d.prezzoNuovo) newPrice.value=String(d.prezzoNuovo).replace('.',',');
+      priceMsg=(d.prezzoNuovo||d.prezzoVecchio)?'Prezzi trovati ✓ ':'';
+      if(!priceMsg) priceMsg='Prezzi non trovati: inseriscili a mano. ';
+    }catch(e){
+      if(seq!==convertSeq) return out;
+      priceMsg='Prezzi non trovati: inseriscili a mano. ';
+    }
+  }
   const text=shareText();
   output.value=text;
-  try{ await navigator.clipboard.writeText(text); say('Convertito e copiato ✓'); }
-  catch(e){ say('Convertito ✓'); }
+  try{ await navigator.clipboard.writeText(text); say(priceMsg+'Convertito e copiato ✓'); }
+  catch(e){ say(priceMsg+'Convertito ✓'); }
   return out;
 }
 document.getElementById('paste').addEventListener('click',async()=>{
